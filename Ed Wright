@@ -1,0 +1,123 @@
+import pandas as pd
+import numpy as np
+from datetime import datetime, timedelta
+import random
+
+# Set random seed for reproducibility
+np.random.seed(42)
+random.seed(42)
+
+# Dataset parameters
+total_employees = 800
+bereavement_rate = 0.18
+bereavement_turnover_rate = 0.25
+non_bereavement_turnover_rate = 0.14
+
+# Generate employee base data
+employee_ids = range(1, total_employees + 1)
+departments = ['Engineering', 'Sales', 'Marketing', 'HR', 'Finance', 'Operations', 'Customer Success']
+dept_weights = [0.25, 0.20, 0.12, 0.08, 0.10, 0.15, 0.10]
+
+# Manager assignment (assuming 1:8 ratio)
+manager_ids = range(1001, 1101)
+
+# Date ranges
+start_date = datetime(2021, 1, 1)
+end_date = datetime(2024, 1, 1)
+
+# Generate dataset
+data = []
+
+for emp_id in employee_ids:
+    # Basic employee info
+    department = np.random.choice(departments, p=dept_weights)
+    manager_id = np.random.choice(manager_ids)
+    hire_date = start_date + timedelta(days=np.random.randint(0, 730))  # Hired within first 2 years
+    
+    # Determine if employee took bereavement leave
+    took_bereavement = np.random.random() < bereavement_rate
+    
+    # Base engagement and performance
+    base_engagement = np.random.normal(7.2, 1.5)
+    base_engagement = np.clip(base_engagement, 1, 10)
+    
+    performance_rating = np.random.choice([1, 2, 3, 4, 5], p=[0.05, 0.15, 0.60, 0.15, 0.05])
+    
+    if took_bereavement:
+        # Bereavement leave date (at least 90 days after hire, at least 365 days before end)
+        earliest_leave = hire_date + timedelta(days=90)
+        latest_leave = end_date - timedelta(days=365)
+        if latest_leave > earliest_leave:
+            bereavement_date = earliest_leave + timedelta(
+                days=np.random.randint(0, (latest_leave - earliest_leave).days)
+            )
+        else:
+            bereavement_date = earliest_leave
+            
+        # Engagement drop after bereavement
+        engagement_pre = base_engagement
+        engagement_post = base_engagement - np.random.normal(1.8, 0.8)
+        engagement_post = np.clip(engagement_post, 1, 10)
+        
+        # Determine if they left (25% turnover rate)
+        left_company = np.random.random() < bereavement_turnover_rate
+        
+        if left_company:
+            # Exit date within 12 months of bereavement
+            days_to_exit = np.random.exponential(120)  # Average 4 months
+            days_to_exit = min(days_to_exit, 365)  # Cap at 12 months
+            exit_date = bereavement_date + timedelta(days=int(days_to_exit))
+            exit_reason = np.random.choice(['Voluntary - Personal', 'Voluntary - Career', 'Voluntary - Other'], 
+                                        p=[0.6, 0.25, 0.15])
+        else:
+            exit_date = None
+            exit_reason = None
+    else:
+        # Non-bereavement employee
+        bereavement_date = None
+        engagement_pre = None
+        engagement_post = base_engagement
+        
+        # 14% turnover rate
+        left_company = np.random.random() < non_bereavement_turnover_rate
+        
+        if left_company:
+            # Random exit date
+            days_employed = (end_date - hire_date).days
+            days_to_exit = np.random.randint(90, min(days_employed, 1095))  # 90 days to 3 years
+            exit_date = hire_date + timedelta(days=days_to_exit)
+            exit_reason = np.random.choice(['Voluntary - Career', 'Voluntary - Compensation', 
+                                         'Voluntary - Other', 'Involuntary'], 
+                                        p=[0.4, 0.3, 0.2, 0.1])
+        else:
+            exit_date = None
+            exit_reason = None
+    
+    data.append({
+        'employee_id': emp_id,
+        'department': department,
+        'manager_id': manager_id,
+        'hire_date': hire_date,
+        'took_bereavement_leave': took_bereavement,
+        'bereavement_date': bereavement_date,
+        'engagement_score_pre_leave': engagement_pre,
+        'engagement_score_post_leave': engagement_post,
+        'performance_rating': performance_rating,
+        'exit_date': exit_date,
+        'exit_reason': exit_reason,
+        'is_active': exit_date is None
+    })
+
+# Create DataFrame
+df = pd.DataFrame(data)
+
+# Display summary statistics
+print("Dataset Summary:")
+print(f"Total employees: {len(df)}")
+print(f"Bereavement employees: {df['took_bereavement_leave'].sum()} ({df['took_bereavement_leave'].mean():.1%})")
+print(f"Bereavement turnover rate: {df[df['took_bereavement_leave'] == True]['exit_date'].notna().mean():.1%}")
+print(f"Non-bereavement turnover rate: {df[df['took_bereavement_leave'] == False]['exit_date'].notna().mean():.1%}")
+
+# Save to CSV
+df.to_csv('hr_bereavement_dataset.csv', index=False)
+print("\nDataset saved to 'hr_bereavement_dataset.csv'")
